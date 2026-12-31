@@ -31,7 +31,10 @@
 
   $effect(() => {
     Object.assign(element, { locales, format, numberPrefix, numberSuffix });
-    element.update(value);
+    // The first number shows right away. Changes wait for a microtask, which is still before the browser draws,
+    // so that all numbers that change together share their measuring.
+    if (element.shadowRoot) element.value = value;
+    else element.update(value);
   });
 </script>
 

@@ -67,7 +67,10 @@ const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function Nu
   useBrowserLayoutEffect(() => {
     const el = inner.current!;
     Object.assign(el, { locales, format, numberPrefix, numberSuffix });
-    el.update(value);
+    // The first number shows right away, so that layout effects can measure it. Changes wait for a microtask, which is still
+    // before the browser draws, so that all numbers that change in this render share their measuring.
+    if (el.shadowRoot) el.value = value;
+    else el.update(value);
   }, [value, String(locales), JSON.stringify(format), numberPrefix, numberSuffix]);
 
   return createElement(

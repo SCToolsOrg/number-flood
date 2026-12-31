@@ -67,6 +67,26 @@ const CSS_TEXT = `
 const make = (className: string, text = "") =>
   Object.assign(document.createElement("span"), { className, textContent: text });
 
+/** One update of one number, on its way through show(). */
+interface Update {
+  parts: Part[];
+  shape: string;
+  newGlyphs: boolean;
+  first: boolean;
+  animate: boolean;
+  trend: number;
+  before?: Map<Key | Element, Place>; // Only when things slide
+  opacities: Map<Key, number>; // Of the parts that leave or return
+  back: { el: HTMLElement; key: Key }[]; // Parts that return before they have faded out
+  removed: Key[];
+  after?: Map<Key | Element, Place>;
+  host?: DOMRect; // Where the whole number was
+  scale: number;
+  boxLeft: number;
+}
+
+const waiting = new Set<NumberFlood>(); // Numbers that change in the next microtask, all together
+
 const slides = new WeakMap<Element, Animation>(); // Element -> its running slide
 const fades = new WeakMap<Element, Animation>(); // Kept apart, so that a new slide doesn't end a fade
 
@@ -218,18 +238,53 @@ export default class NumberFlood extends Base {
   /** Shows a new value right away. Without one, shows the current value with the current format. */
   update(value?: Value): void {
     if (value != null) this.#value = value;
-    if (this.#value !== undefined) this.#render(this.#value);
+    if (this.#value !== undefined) NumberFlood.#show([this]);
   }
 
   #schedule(): void {
     if (this.#pending) return;
     this.#pending = true;
-    queueMicrotask(() => this.#pending && this.update());
+    if (!waiting.size) queueMicrotask(NumberFlood.#showWaiting);
+    waiting.add(this);
   }
 
-  #render(value: Value): void {
+  static #showWaiting(): void {
+    const numbers = [...waiting].filter((number) => number.#pending);
+    waiting.clear();
+    // One number with a wrong format doesn't stop the others.
+    for (const round of rounds(numbers)) NumberFlood.#show(round, reportError);
+  }
+
+  // Every step is done for all numbers before the next one starts. Reading a position after a change makes the browser
+  // do its layout again, so going number by number would do that a few times for each of them.
+  static #show(numbers: NumberFlood[], onError?: (error: unknown) => void): void {
+    let updates: [NumberFlood, Update][] = [];
+    const each = (step: (number: NumberFlood, update: Update) => void) => {
+      updates = updates.filter(([number, update]) => {
+        try {
+          step(number, update);
+          return true;
+        } catch (error) {
+          if (!onError) throw error;
+          onError(error);
+          return false;
+        }
+      });
+    };
+    progresses.clear();
+    updates = numbers.map((number) => [number, {} as Update]);
+    each((number, update) => Object.assign(update, number.#prepare()));
+    each((number, update) => number.#readBefore(update));
+    each((number, update) => number.#write(update));
+    each((number, update) => number.#readAfter(update, numbers.length > 1));
+    each((number, update) => number.#move(update));
+    each((number) => number.#track()); // Last, because it runs the page's event listeners
+  }
+
+  #prepare(): Update {
     this.#pending = false;
-    const box = (this.#box ??= this.#create());
+    const value = this.#value!;
+    this.#box ??= this.#create();
     const newGlyphs = this.#prepareFormatter();
     const setTrend = this.trend ?? NumberFlood.defaultProps.trend;
     const trend = Math.sign(
@@ -244,12 +299,24 @@ export default class NumberFlood extends Base {
     // Test environments such as jsdom can't animate.
     const animate = this.#animated && "animate" in this && !(this.respectMotionPreference && prefersReducedMotion());
     if (!animate) this.#finish();
+    if (newGlyphs) for (const key of [...this.#gone.keys()]) this.#drop(key);
     const shape = parts.map((part) => (part.pos === undefined ? part.text : "#" + part.pos)).join("|");
     const first = this.#shape === undefined;
-    if (newGlyphs) for (const key of [...this.#gone.keys()]) this.#drop(key);
-    const before = !this.noSlide && animate && !first && this.#measure();
-    const back: HTMLElement[] = []; // Parts that return before they have faded out
-    const removed: Key[] = [];
+    return { parts, shape, newGlyphs, first, animate, trend, opacities: new Map(), back: [], removed: [], scale: 1, boxLeft: 0 };
+  }
+
+  #readBefore(update: Update): void {
+    if (this.noSlide || !update.animate || update.first) return;
+    update.before = this.#measure();
+    update.host = this.getBoundingClientRect();
+    if (update.shape === this.#shape && !update.newGlyphs) return;
+    const keys = new Set(update.parts.map(({ key }) => key));
+    for (const [key, el] of this.#items) if (!keys.has(key)) update.opacities.set(key, opacity(el));
+    for (const [key, { el }] of this.#gone) if (keys.has(key)) update.opacities.set(key, opacity(el));
+  }
+
+  #write(update: Update): void {
+    const { parts, shape, newGlyphs, first, animate, trend, before, back, removed } = update;
     if (shape !== this.#shape || newGlyphs) {
       this.#shape = shape;
       const old = this.#cells;
@@ -275,7 +342,7 @@ export default class NumberFlood extends Base {
           this.#gone.delete(part.key);
           el.classList.remove("gone");
           el.style.cssText = "";
-          back.push(el);
+          back.push({ el, key: part.key });
         }
         this.#items.set(part.key, el);
         return el;
@@ -287,19 +354,39 @@ export default class NumberFlood extends Base {
           this.#gone.set(key, { el: el as HTMLElement, cell: typeof key === "number" ? old.get(key) : undefined });
           removed.push(key);
         }
-      box.replaceChildren(...els, ...[...this.#gone.values()].map(({ el }) => el));
+      this.#box!.replaceChildren(...els, ...[...this.#gone.values()].map(({ el }) => el));
     }
     for (const part of parts)
       if (part.pos !== undefined)
         this.#roll(this.#cells.get(part.pos)!, part.digit, part.pos, animate && !first, trend);
-    if (before) {
-      // The opposite of new digits, which start at 0
-      for (const key of removed) if (typeof key === "number") this.#roll(this.#gone.get(key)!.cell!, 0, key, true, trend);
-      this.#slide(before);
-      for (const key of removed) this.#fadeOut(key);
+    if (!before) return;
+    // The opposite of new digits, which start at 0
+    for (const key of removed) if (typeof key === "number") this.#roll(this.#gone.get(key)!.cell!, 0, key, true, trend);
+    for (const { el } of before.values()) slides.get(el)?.cancel();
+  }
+
+  #readAfter(update: Update, together: boolean): void {
+    if (!update.before) return;
+    const { left, width } = this.getBoundingClientRect();
+    update.scale = width / this.offsetWidth || 1; // The page may be scaled with a transform
+    if (together) {
+      // Another number can have moved this one, even to the next line. That isn't a reason to slide.
+      // On its own, a number moves at most as far as it grew, which is when it's aligned to the right.
+      const moved = left - update.host!.left;
+      const grew = width - update.host!.width;
+      const byOthers = moved - Math.min(Math.max(0, -grew), Math.max(Math.min(0, -grew), moved));
+      for (const place of update.before.values()) place.x += byOthers;
     }
-    for (const el of back) before ? this.#fadeIn(el, opacity(el)) : fades.get(el)?.cancel();
-    this.#track(); // Last, because it runs the page's event listeners
+    update.boxLeft = this.#box!.getBoundingClientRect().left;
+    update.after = this.#measure(false);
+  }
+
+  #move({ before, after, back, removed, opacities, scale, boxLeft }: Update): void {
+    if (before && after) {
+      this.#slide(before, after, scale, boxLeft);
+      for (const key of removed) this.#fadeOut(key, opacities.get(key)!);
+    }
+    for (const { el, key } of back) before ? this.#fadeIn(el, opacities.get(key)!) : fades.get(el)?.cancel();
   }
 
   #create(): HTMLElement {
@@ -363,9 +450,9 @@ export default class NumberFlood extends Base {
 
   // Where everything is on screen right now, including slides that are still running.
   // With slide-siblings, what comes after the number in the same row counts too.
-  #measure(): Map<Key | Element, Place> {
+  #measure(withGone = true): Map<Key | Element, Place> {
     const items = new Map<Key | Element, Element>(this.#items);
-    for (const [key, { el }] of this.#gone) items.set(key, el);
+    if (withGone) for (const [key, { el }] of this.#gone) items.set(key, el);
     if (this.slideSiblings)
       for (let el = this.nextElementSibling; el; el = el.nextElementSibling) items.set(el, el);
     const places = new Map<Key | Element, Place>();
@@ -379,21 +466,16 @@ export default class NumberFlood extends Base {
   }
 
   // Starts everything at its old place and moves it to the new one, in time with the digits.
-  #slide(before: Map<Key | Element, Place>): void {
-    for (const { el } of before.values()) slides.get(el)?.cancel();
-    const scale = this.getBoundingClientRect().width / this.offsetWidth || 1; // The page may be scaled with a transform
+  #slide(before: Map<Key | Element, Place>, after: Map<Key | Element, Place>, scale: number, boxLeft: number): void {
     // What is gone stays where it was on screen, also when the number itself moves.
-    const boxLeft = this.#box!.getBoundingClientRect().left;
     for (const [key, { el }] of this.#gone) {
       const { x, top, width } = before.get(key)!;
       const left = typeof key === "number" ? x - width / 2 : x;
       Object.assign(el.style, { left: `${(left - boxLeft) / scale}px`, top: `${top / scale}px`, width: `${width / scale}px` });
     }
-    const after = this.#measure();
     const timing: EffectTiming = { ...this.#timing(), fill: "backwards" }; // Waits at the old place during a delay
     const resizes: { by: number; start: number; end: number }[] = []; // Columns so far that change width. Each one pushes everything after it.
     for (const [key, { el, x, width }] of after) {
-      if (typeof key !== "object" && this.#gone.has(key)) continue;
       const old = before.get(key);
       if (!old) {
         this.#fadeIn(el, 0);
@@ -417,21 +499,21 @@ export default class NumberFlood extends Base {
       const moves = offsets.map((p) => rest * (1 - p) + pushed(p));
       if (moves.every((move) => Math.abs(move) < 0.05)) continue;
       const frames = moves.map((move, i) => ({ offset: offsets[i], transform: `translateX(${move}px)` }));
-      slides.set(el, el.animate(frames, timing));
+      slides.get(el)?.cancel(); // Of another number that slides the same sibling
+      slides.set(el, animateWith(el, frames, timing));
     }
   }
 
   // Ends at the page's own opacity for the part, which isn't always 1.
   #fadeIn(el: Element, from: number): void {
     fades.get(el)?.cancel();
-    fades.set(el, el.animate([{ offset: 0, opacity: from }], { ...this.#timing(), fill: "backwards" }));
+    fades.set(el, animateWith(el, [{ offset: 0, opacity: from }], { ...this.#timing(), fill: "backwards" }));
   }
 
-  #fadeOut(key: Key): void {
+  #fadeOut(key: Key, from: number): void {
     const { el } = this.#gone.get(key)!;
-    const from = opacity(el);
     fades.get(el)?.cancel();
-    const fade = el.animate({ opacity: [from, 0] }, { ...this.#timing(), fill: "both" });
+    const fade = animateWith(el, { opacity: [from, 0] }, { ...this.#timing(), fill: "both" });
     fades.set(el, fade);
     fade.onfinish = () => {
       if (this.#gone.get(key)?.el === el && fades.get(el) === fade) this.#drop(key);
@@ -474,9 +556,9 @@ export default class NumberFlood extends Base {
     const strip = make("strip", rows.join("\n"));
     cell.strip.replaceWith(strip);
     cell.strip = strip;
-    const at = (step: number) =>
-      `translateY(calc(var(--row) * ${direction > 0 ? -step : step - end}))`;
-    const animation = strip.animate({ transform: [at(start), at(end)] }, { ...this.#timing(), fill: "both" });
+    // In parts of the strip's own height, which the browser reads faster than calc() with a variable.
+    const at = (step: number) => `translateY(${((direction > 0 ? -step : step - end) / path.length) * 100}%)`;
+    const animation = animateWith(strip, { transform: [at(start), at(end)] }, { ...this.#timing(), fill: "both" });
     cell.roll = { animation, path, start, direction };
     animation.onfinish = () => {
       if (cell.roll?.animation === animation) this.#settle(cell);
@@ -527,10 +609,70 @@ export default class NumberFlood extends Base {
   }
 }
 
+// Slide-siblings moves whole elements. When there is another number in them, both would make up for the same distance,
+// so those numbers change one after the other.
+function rounds(numbers: NumberFlood[]): NumberFlood[][] {
+  if (!numbers.some((number) => number.slideSiblings)) return [numbers];
+  const result: NumberFlood[][] = [];
+  let left = numbers;
+  while (left.length) {
+    const round: NumberFlood[] = [];
+    const later: NumberFlood[] = [];
+    const around = new Set<Node>(); // Everything that has a number of this round in it
+    const sliding = new Set<Node>(); // The parents whose children are moved in this round
+    for (const number of left) {
+      const parents: Node[] = [];
+      for (let node: Node | null = number; (node = node.parentNode ?? (node as ShadowRoot).host ?? null); ) parents.push(node);
+      const parent = number.slideSiblings ? parents[0] : undefined;
+      if ((parent && around.has(parent)) || parents.some((node) => sliding.has(node))) {
+        later.push(number);
+        continue;
+      }
+      round.push(number);
+      for (const node of parents) around.add(node);
+      if (parent) sliding.add(parent);
+    }
+    result.push(round);
+    left = later;
+  }
+  return result;
+}
+
+const timings = new Map<string, KeyframeEffect>();
+const timingKeys = new WeakMap<Animation, string>();
+const progresses = new Map<string, number>(); // Only for the update that is going on
+
+// Rolls that began together are equally far, and working that out for a long linear() easing is slow. So it's done once.
+function progressOf(animation: Animation): number {
+  const key = `${animation.currentTime}|${timingKeys.get(animation)}`;
+  let progress = progresses.get(key);
+  if (progress === undefined)
+    progresses.set(key, (progress = animation.effect?.getComputedTiming().progress ?? 1));
+  return progress;
+}
+
+// The same as el.animate(). Reading a long linear() easing takes the browser longer than all the rest of it,
+// so that is done once, and every animation starts as a copy.
+function animateWith(el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, timing: EffectTiming): Animation {
+  const key = Object.entries(timing).join("|");
+  let source = timings.get(key);
+  if (!source) {
+    if (timings.size > 50) timings.clear();
+    timings.set(key, (source = new KeyframeEffect(null, null, timing)));
+  }
+  const effect = new KeyframeEffect(source);
+  effect.target = el;
+  effect.setKeyframes(frames);
+  const animation = new Animation(effect, el.ownerDocument.timeline);
+  animation.play();
+  timingKeys.set(animation, key);
+  return animation;
+}
+
 // Where a roll is in its path right now. 2.5 is halfway between the third digit and the fourth.
 function position({ animation, path, start }: Roll): number {
   const end = path.length - 1;
-  const progress = animation.effect?.getComputedTiming().progress ?? 1;
+  const progress = progressOf(animation);
   return Math.min(end, Math.max(0, start + (end - start) * progress));
 }
 

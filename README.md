@@ -20,7 +20,7 @@ A light animated number for the web, with [NumberFlow](https://number-flow.barvi
 </script>
 ```
 
-Properties that are set together show together. `el.update(5678)` shows a value right away.
+Properties that are set together show together. `el.update(5678)` shows a value right away. To change many numbers at once, set `value`: the numbers then share their measuring, which is a lot faster than calling `update()` on each.
 
 ### OBS and plain script tags
 
@@ -54,6 +54,8 @@ import NumberFlood from "number-flood/react";
 
 <NumberFlood value={likes} locales="en-US" format={{ notation: "compact" }} onanimationsfinish={done} />
 ```
+
+After the first render, both components show a change in a microtask, before the browser draws. Code that measures the number right after a change, such as in a layout effect, still sees the old size.
 
 Both components render the number on the server. Set `locales` there, because the server's language can differ from the browser's.
 
@@ -90,6 +92,8 @@ npm test
 ```
 
 The browser tests use the Chrome that is installed on your computer.
+
+`npm run bench` measures 20, 50 and 100 numbers that update at once. The options are at the top of [`bench/run.mjs`](bench/run.mjs).
 
 ## License
 

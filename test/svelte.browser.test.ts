@@ -27,6 +27,7 @@ test("renders, updates, binds the element and sends events", async () => {
   app.change.other();
   app.change.format(); // Changes inside the same object
   flushSync();
+  await null; // Changes show in a microtask
   expect(text()).toBe("13!");
   expect(element()).toMatchObject({ trend: 0, animated: false, noSlide: false, slideSiblings: false, respectMotionPreference: true, digits: { 0: { max: 5 } } });
 });
