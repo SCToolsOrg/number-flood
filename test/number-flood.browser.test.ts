@@ -78,7 +78,7 @@ test("update() without a value applies a new format", () => {
 test.each([
   ["fa-IR", "۱٬۲۳۴"],
   ["ar-EG", "١٬٢٣٤"],
-  ["bn-BD", "১,২৩৪"],
+  ["bn-BD-u-nu-beng", "১,২৩৪"], // Apple's default for bn-BD is 1,234
   ["en-US-u-nu-mathsans", "𝟣,𝟤𝟥𝟦"], // Two UTF-16 units per digit
 ])("writes the digits of %s", (locales, expected) => {
   const el = create({ locales });
@@ -188,19 +188,33 @@ test("a roll goes on when the number gets another digit", () => {
   expect(visible(cells(el).at(-1)!)).toBeCloseTo(3.25, 1);
 });
 
-test("very fast updates never jump and end on the right number", async () => {
-  const el = create({ transformTiming: { duration: 200, easing: "ease-out" } });
-  el.update(0);
-  for (let value = 0; value < 3000; value += 137) {
-    // Digits keep their element, also when the number grows
-    const before = cells(el)
-      .filter((cell) => cell.querySelector(".strip"))
-      .map((cell) => ({ cell, digit: visible(cell) }));
+// The clock stands still while measuring. Otherwise a slow machine looks like a jump.
+test.each([undefined, 1, -1, 0])("updates in the middle of a roll never jump, with trend %s", (trend) => {
+  const el = create({ trend, transformTiming: { ...NumberFlood.defaultProps.transformTiming, duration: 200 } });
+  const digits = () => cells(el).filter((cell) => cell.querySelector(".strip"));
+  el.update(5000);
+  [5137, 5274, 4999, 5000, 12, 987, 13370, 13371, 9, 10, 8888, 9111].forEach((value, i) => {
+    const before = digits().map((cell) => ({ cell, digit: visible(cell) }));
+    const running = new Set(animations(el));
     el.update(value);
+    for (const animation of animations(el))
+      if (!running.has(animation)) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
     for (const { cell, digit } of before) {
+      if (!cell.isConnected) continue;
       const distance = Math.abs(visible(cell) - digit);
-      expect(Math.min(distance, 10 - distance)).toBeLessThan(0.3);
+      expect(Math.min(distance, 10 - distance)).toBeLessThan(0.05);
     }
+    for (const animation of animations(el)) animation.currentTime = 10 + ((i * 37) % 120);
+  });
+});
+
+test("very fast updates end on the right number", async () => {
+  const el = create({ transformTiming: { duration: 200, easing: "ease-out" } });
+  for (let value = 0; value < 3000; value += 137) {
+    el.update(value);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   await vi.waitFor(() => expect(text(el)).toBe("2,877"));
