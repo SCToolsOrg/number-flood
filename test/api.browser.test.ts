@@ -89,7 +89,7 @@ test("keeps properties that were set before the element was defined", async () =
 });
 
 test("every property has a setter, which Svelte needs", () => {
-  for (const prop of ["value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming", "animated", "respectMotionPreference", "noSlide", "slideSiblings"])
+  for (const prop of ["value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming", "spinTiming", "opacityTiming", "animated", "respectMotionPreference", "noSlide", "slideSiblings"])
     expect(Object.getOwnPropertyDescriptor(NumberFlood.prototype, prop)?.set, prop).toBeTypeOf("function");
 });
 
@@ -347,4 +347,53 @@ test("parts leave right away with no-slide", () => {
   el.update(999);
   expect(gone(el)).toEqual([]);
   expect(cells(el)).toHaveLength(3);
+});
+
+test("spinTiming and opacityTiming customize roll and fade timings independently of transformTiming", async () => {
+  const el = create({
+    transformTiming: { duration: 1000, easing: "linear" },
+    spinTiming: { duration: 400, easing: "linear" },
+    opacityTiming: { duration: 200, easing: "linear" },
+    numberSuffix: " pts",
+  });
+  el.update(999);
+  el.update(1000);
+
+  const anims = animations(el);
+  const stripAnims = anims.filter((a) => ((a.effect as KeyframeEffect).target as Element).className === "strip");
+  const slideAnims = anims.filter(
+    (a) => ((a.effect as KeyframeEffect).target as Element).className !== "strip" && "transform" in (a.effect as KeyframeEffect).getKeyframes()[0]!
+  );
+  const fadeAnims = anims.filter(
+    (a) => ((a.effect as KeyframeEffect).target as Element).className !== "strip" && "opacity" in (a.effect as KeyframeEffect).getKeyframes()[0]!
+  );
+
+  expect(stripAnims.length).toBeGreaterThan(0);
+  expect(slideAnims.length).toBeGreaterThan(0);
+  expect(fadeAnims.length).toBeGreaterThan(0);
+
+  for (const a of stripAnims) expect(a.effect!.getTiming().duration).toBe(400);
+  for (const a of slideAnims) expect(a.effect!.getTiming().duration).toBe(1000);
+  for (const a of fadeAnims) expect(a.effect!.getTiming().duration).toBe(200);
+
+  // Seek fade-in halfway (100ms of 200ms)
+  seek(el, 100);
+  const comma = cells(el)[1]!;
+  expect(Number(getComputedStyle(comma).opacity)).toBeCloseTo(0.5, 1);
+
+  // Now shrink to test fadeOut with opacityTiming and wait for finish
+  el.update(999);
+  const fadeOutAnims = animations(el).filter(
+    (a) => ((a.effect as KeyframeEffect).target as Element).classList.contains("gone") && "opacity" in (a.effect as KeyframeEffect).getKeyframes()[0]!
+  );
+  expect(fadeOutAnims.length).toBe(2);
+  for (const a of fadeOutAnims) expect(a.effect!.getTiming().duration).toBe(200);
+  animations(el).forEach((a) => a.finish());
+  await vi.waitFor(() => expect(gone(el)).toEqual([]));
+
+  // Unsetting spinTiming and opacityTiming falls back to transformTiming
+  el.spinTiming = undefined;
+  el.opacityTiming = undefined;
+  el.update(1000);
+  for (const a of animations(el)) expect(a.effect!.getTiming().duration).toBe(1000);
 });

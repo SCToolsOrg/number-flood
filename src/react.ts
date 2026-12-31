@@ -12,7 +12,7 @@ import {
   type DetailedHTMLProps,
   type HTMLAttributes,
 } from "react";
-import NumberFloodElement, { formatToText, type Props } from "./index.js";
+import NumberFloodElement, { formatToText, type Format, type Props } from "./index.js";
 
 export type { Digits, Format, Trend, Value } from "./index.js";
 export type { NumberFloodElement };
@@ -36,7 +36,7 @@ const fallbackStyle: CSSProperties = {
 
 const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function NumberFlood(
   {
-    value, locales, format, numberPrefix, numberSuffix, trend, digits, transformTiming, animated,
+    value, locales, format, numberPrefix, numberSuffix, trend, digits, transformTiming, spinTiming, opacityTiming, animated,
     respectMotionPreference, noSlide, slideSiblings, onAnimationsStart, onAnimationsFinish, className, ...rest
   },
   ref
@@ -56,6 +56,8 @@ const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function Nu
       trend,
       digits,
       transformTiming,
+      spinTiming,
+      opacityTiming,
       respectMotionPreference: respectMotionPreference ?? defaults.respectMotionPreference,
       noSlide: noSlide ?? false,
       slideSiblings: slideSiblings ?? false,
@@ -63,12 +65,15 @@ const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function Nu
     });
   });
 
-  // Compared by content, so that a format written inline doesn't count as a change on every render.
+  // Compared by content for plain format objects, and by identity for objects with custom prototypes.
   useBrowserLayoutEffect(() => {
     const el = inner.current!;
     Object.assign(el, { locales, format, numberPrefix, numberSuffix });
-    el.update(value);
-  }, [value, String(locales), JSON.stringify(format), numberPrefix, numberSuffix]);
+    // The first number shows right away, so that layout effects can measure it. Changes wait for a microtask, which is still
+    // before the browser draws, so that all numbers that change in this render share their measuring.
+    if (el.shadowRoot) el.value = value;
+    else el.update(value);
+  }, [value, String(locales), formatDep(format), numberPrefix, numberSuffix]);
 
   return createElement(
     "number-flood",
@@ -77,6 +82,12 @@ const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function Nu
     createElement("span", { style: fallbackStyle, suppressHydrationWarning: true }, text)
   );
 });
+
+function formatDep(format: Format | undefined): unknown {
+  if (!format) return "";
+  const proto = Object.getPrototypeOf(format);
+  return proto === Object.prototype || proto === null ? JSON.stringify(format) : format;
+}
 
 function useListener(
   ref: { readonly current: NumberFloodElement | null },
