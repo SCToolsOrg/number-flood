@@ -134,20 +134,20 @@ const CSS_TEXT = `
   .n { position: relative; display: flex; align-items: baseline; padding-block: var(--k); overflow-y: clip; }
   .n > span { display: block; position: relative; height: var(--row); line-height: var(--row); white-space: pre; }
   .n > .gone { position: absolute; pointer-events: none; }
-  .n > .probe { position: absolute; top: var(--k); left: 0; display: flex; visibility: hidden; pointer-events: none; }
-  .n > .probe > span { display: block; height: var(--row); line-height: var(--row); white-space: pre; }
+  .n > .probe { position: absolute; top: var(--k); left: 0; width: 0; overflow: hidden; display: flex; visibility: hidden; pointer-events: none; }
+  .n > .probe > span { flex: none; display: block; height: var(--row); line-height: var(--row); white-space: pre; }
   /* The final digit sets the width. The strip rolls on top of it, centered, and never affects the layout. */
   .size { visibility: hidden; }
   /* As wide as its widest digit. Anything more would make a page scroll sideways when the number is at its edge. */
   .strip { position: absolute; top: 0; left: 50%; width: max-content; translate: -50% 0; text-align: center; pointer-events: none; contain: layout style; }`;
 
 // Not lists of names, because the browser looks those up a lot slower.
-const hostStyles = (s: CSSStyleDeclaration) => [
+const fontStyles = (s: CSSStyleDeclaration) => [
   s.fontSize, s.fontFamily, s.fontWeight, s.fontStyle, s.fontStretch, s.letterSpacing, s.wordSpacing, s.textTransform,
-  s.fontVariantNumeric, s.fontFeatureSettings, s.fontVariationSettings, s.direction,
+  s.fontVariantNumeric, s.fontFeatureSettings, s.fontVariationSettings,
 ];
-const digitStyles = (s: CSSStyleDeclaration, isFading: boolean) => [isFading || s.opacity, s.fontSize, s.fontFamily, s.fontWeight, s.letterSpacing];
-const symbolStyles = (s: CSSStyleDeclaration, isFading: boolean) => [isFading || s.opacity, s.fontSize, s.letterSpacing, s.textTransform];
+const hostStyles = (s: CSSStyleDeclaration) => [...fontStyles(s), s.direction];
+const partStyles = (s: CSSStyleDeclaration, isFading: boolean) => [isFading || s.opacity, ...fontStyles(s)];
 const layoutStyles = (s: CSSStyleDeclaration) => [s.display, s.position, s.float, s.minWidth, s.maxWidth];
 const ancestorStyles = (s: CSSStyleDeclaration) => [
   s.display, s.textAlign, s.direction, s.justifyContent, s.justifyItems, s.alignItems, s.flexDirection, s.paddingLeft, s.paddingRight,
@@ -614,7 +614,7 @@ export default class NumberFlood extends Base {
     for (const [key, { el, opacity }] of this.#items) {
       const kind = el.getAttribute("part");
       if (kinds.has(kind) || (key as number) > 0) continue;
-      const styles = snapshot(el, typeof key === "number" ? digitStyles : symbolStyles);
+      const styles = snapshot(el, partStyles);
       if (fades.has(el)) styles.values[0] = String(opacity);
       kinds.set(kind, styles);
     }

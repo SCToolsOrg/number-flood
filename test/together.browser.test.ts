@@ -345,23 +345,40 @@ test("invalid opacityTiming does not break unrelated counters in the same batch"
   expect(cells(b)).toHaveLength(2);
 });
 
-test("same-shape update detects tabular-to-proportional font swap and dynamic ::part() rules", async () => {
+test("same-shape update detects font swap and dynamic ::part() rules", async () => {
   const parent = row("font: 60px Arial");
   const el = create(parent, 1111);
   el.update(2222);
   settle(el);
-  parent.style.fontFamily = "Georgia";
+  parent.style.fontFamily = "Georgia, serif";
   const beforeWidth = el.getBoundingClientRect().width;
   el.update(1111);
-  expect(el.getBoundingClientRect().width).toBeLessThan(beforeWidth - 10);
+  // Stale tabular cache would skip updating .size until the roll settles
+  expect(cells(el).map((c) => c.querySelector(".size")?.textContent ?? c.textContent)).toEqual(["1", ",", "1", "1", "1"]);
+  // On systems with proportional Georgia, width also shrinks immediately (Linux fallback fonts can be tabular)
+  const probe = Object.assign(document.createElement("span"), { style: "font: 60px Georgia, serif" });
+  document.body.append(probe);
+  probe.textContent = "2222";
+  const w2 = probe.getBoundingClientRect().width;
+  probe.textContent = "1111";
+  const w1 = probe.getBoundingClientRect().width;
+  probe.remove();
+  if (w2 - w1 > 10) expect(el.getBoundingClientRect().width).toBeLessThan(beforeWidth - 10);
 
-  css(".big number-flood::part(digit) { font-size: 100px }");
+  css(".big number-flood::part(digit) { font-size: 100px } .bold-sym number-flood::part(symbol) { font-weight: 900 }");
   const parent2 = row("font: 60px Arial");
   const el2 = create(parent2, 222);
   el2.update(333);
   settle(el2);
   parent2.className = "big";
   await expectNoJump(el2, () => el2.update(1333));
+
+  const parent3 = row("font: 400 40px Arial");
+  const el3 = create(parent3, 123, { numberPrefix: "W" });
+  el3.update(456);
+  settle(el3);
+  parent3.className = "bold-sym";
+  await expectNoJump(el3, () => el3.update(1456));
 });
 
 test("re-enabling animation after a font-size change snaps cleanly", async () => {
