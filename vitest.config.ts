@@ -2,6 +2,9 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
+// Chrome is the one installed on the computer. The others need "npx playwright install firefox webkit".
+const browser = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
+
 export default defineConfig({
   test: {
     projects: [
@@ -17,9 +20,8 @@ export default defineConfig({
             enabled: true,
             headless: true,
             screenshotFailures: false,
-            // Uses the installed Chrome, so there is no browser to download.
-            provider: playwright({ launchOptions: { channel: "chrome" } }),
-            instances: [{ browser: "chromium" }],
+            provider: playwright(browser === "chromium" ? { launchOptions: { channel: "chrome" } } : {}),
+            instances: [{ browser }],
           },
         },
       },
