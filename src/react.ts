@@ -37,7 +37,7 @@ const fallbackStyle: CSSProperties = {
 const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function NumberFlood(
   {
     value, locales, format, numberPrefix, numberSuffix, trend, digits, transformTiming, animated,
-    respectMotionPreference, proportional, slideSiblings, onAnimationsStart, onAnimationsFinish, className, ...rest
+    respectMotionPreference, noSlide, slideSiblings, onAnimationsStart, onAnimationsFinish, className, ...rest
   },
   ref
 ) {
@@ -57,7 +57,7 @@ const NumberFlood = forwardRef<NumberFloodElement, NumberFloodProps>(function Nu
       digits,
       transformTiming,
       respectMotionPreference: respectMotionPreference ?? defaults.respectMotionPreference,
-      proportional: proportional ?? false,
+      noSlide: noSlide ?? false,
       slideSiblings: slideSiblings ?? false,
       animated: animated ?? defaults.animated,
     });

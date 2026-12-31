@@ -1,8 +1,8 @@
 // A light animated number with NumberFlow's API (https://number-flow.barvian.me).
 // Each digit is one strip with only the numbers it rolls through, moved by a single transform animation.
-// Add the "proportional" attribute when the font's digits have different widths (DM Sans). When a number changes,
-// everything in it then slides to its new place. Fonts with equal digits (Roboto) don't need it, so they skip the measuring.
-// Add "slide-siblings" as well to also slide the elements that come after the number in the same parent.
+// When a number changes, everything in it slides to its new place, and new parts fade in. That takes some measuring,
+// so pages that update many numbers at once can turn it off with the "no-slide" attribute.
+// Add "slide-siblings" to also slide the elements that come after the number in the same parent.
 // Those can't be "display: inline", because CSS transforms don't move inline elements.
 
 export type Value = number | bigint | `${number}`;
@@ -24,9 +24,9 @@ export interface Props {
   animated?: boolean;
   /** Set to false to animate even when the user asked their system for reduced motion. */
   respectMotionPreference?: boolean;
-  /** For fonts whose digits have different widths. */
-  proportional?: boolean;
-  /** With proportional: also slides the elements that come after the number in the same parent. */
+  /** Only rolls the digits, without measuring. Everything else goes to its new place right away. */
+  noSlide?: boolean;
+  /** Also slides the elements that come after the number in the same parent. */
   slideSiblings?: boolean;
 }
 
@@ -67,11 +67,12 @@ const make = (className: string, text = "") =>
   Object.assign(document.createElement("span"), { className, textContent: text });
 
 const slides = new WeakMap<Element, Animation>(); // Element -> its running slide
+const fades = new WeakMap<Element, Animation>(); // Kept apart, so that a new slide doesn't end a fade
 
 // Every property a page can set before this script has loaded.
 const PROPS = [
   "value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming",
-  "animated", "respectMotionPreference", "proportional", "slideSiblings",
+  "animated", "respectMotionPreference", "noSlide", "slideSiblings",
 ] as const;
 
 // Servers have no HTMLElement. The class only has to exist there, so that importing it works.
@@ -196,12 +197,12 @@ export default class NumberFlood extends Base {
     this.#track();
   }
 
-  get proportional(): boolean {
-    return this.hasAttribute("proportional");
+  get noSlide(): boolean {
+    return this.hasAttribute("no-slide");
   }
 
-  set proportional(on: boolean) {
-    this.toggleAttribute("proportional", on);
+  set noSlide(on: boolean) {
+    this.toggleAttribute("no-slide", on);
   }
 
   get slideSiblings(): boolean {
@@ -243,17 +244,20 @@ export default class NumberFlood extends Base {
     if (!animate) this.#finish();
     const shape = parts.map((part) => (part.pos === undefined ? part.text : "#" + part.pos)).join("|");
     const first = this.#shape === undefined;
-    const before = this.proportional && animate && !first && this.#measure();
+    const before = !this.noSlide && animate && !first && this.#measure();
     if (shape !== this.#shape || newGlyphs) {
       this.#shape = shape;
       const old = this.#cells;
       this.#cells = new Map();
+      const oldItems = this.#items;
       this.#items = new Map();
       box.replaceChildren(
         ...parts.map((part) => {
           let el: HTMLElement;
           if (part.pos === undefined) {
-            el = make("", part.text);
+            // Text that stays keeps its element too, for a fade that is still running.
+            el = (oldItems.get(part.key) as HTMLElement | undefined) ?? make("");
+            if (el.textContent !== part.text) el.textContent = part.text;
             el.setAttribute("part", `symbol ${part.type}`);
           } else {
             // Digits that stay keep their element, so a roll that is still running just goes on.
@@ -309,14 +313,16 @@ export default class NumberFlood extends Base {
     // Some digits take two UTF-16 units, so count characters and not the string's length.
     let whole = formatted.reduce((n, p) => n + (p.type === "integer" ? [...p.value].length : 0), 0);
     let fraction = 0;
+    let started = false;
     if (prefix) parts.push({ text: prefix, type: "prefix", key: "prefix" });
     for (const { type, value: text } of formatted) {
       if (type === "integer" || type === "fraction") {
+        started = true;
         for (const glyph of text) {
           const pos = type === "integer" ? --whole : --fraction;
           parts.push({ digit: this.#glyphs.indexOf(glyph), pos, key: pos });
         }
-      } else parts.push({ text, type: /Sign$/.test(type) && type !== "percentSign" ? "sign" : type, key: type + whole });
+      } else parts.push({ text, type: /Sign$/.test(type) && type !== "percentSign" ? "sign" : type, key: started ? type + whole : type });
     }
     if (suffix) parts.push({ text: suffix, type: "suffix", key: "suffix" });
     return { parts, text: prefix + formatted.map((p) => p.value).join("") + suffix };
@@ -356,7 +362,7 @@ export default class NumberFlood extends Base {
     for (const [key, { el, x, width }] of after) {
       const old = before.get(key);
       if (!old) {
-        slides.set(el, el.animate({ opacity: [0, 1] }, timing));
+        fades.set(el, el.animate({ opacity: [0, 1] }, timing));
         continue;
       }
       // A column widens during the first step of its roll and narrows during the last one.
@@ -425,12 +431,12 @@ export default class NumberFlood extends Base {
     cell.roll = undefined;
   }
 
-  // The running slides, of the number's own parts and of its siblings.
+  // The running slides and fades, of the number's own parts and of its siblings.
   #slides(): Animation[] {
     const els = [...this.#items.values()];
     if (this.slideSiblings)
       for (let el = this.nextElementSibling; el; el = el.nextElementSibling) els.push(el);
-    return els.flatMap((el) => slides.get(el) ?? []).filter((slide) => slide.playState !== "idle" && slide.playState !== "finished");
+    return els.flatMap((el) => [slides.get(el) ?? [], fades.get(el) ?? []].flat()).filter((slide) => slide.playState !== "idle" && slide.playState !== "finished");
   }
 
   // Ends everything that is still moving.

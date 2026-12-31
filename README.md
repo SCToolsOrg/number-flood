@@ -27,7 +27,7 @@ Properties that are set together show together. `el.update(5678)` shows a value 
 Browsers and OBS don't load modules from local files, so there is a single file for a normal script tag. Download [`number-flood.global.js`](https://sctoolsorg.github.io/number-flood/number-flood.global.js), put it beside your HTML file, and add that HTML file as a browser source. It needs OBS 31 or newer.
 
 ```html
-<number-flood id="subs" value="1234" locales="en-US" proportional></number-flood>
+<number-flood id="subs" value="1234" locales="en-US"></number-flood>
 
 <script src="number-flood.global.js"></script>
 <script>
@@ -69,10 +69,10 @@ Both components render the number on the server. Set `locales` there, because th
 | `transformTiming` | 900 ms, spring | [Timing options](https://developer.mozilla.org/en-US/docs/Web/API/KeyframeEffect/KeyframeEffect#options) of the animation |
 | `animated` | `true` | |
 | `respectMotionPreference` | `true` | Doesn't animate when the system asks for reduced motion |
-| `proportional` | `false` | Slides everything into place. For fonts whose digits have different widths |
-| `slideSiblings` | `false` | With `proportional`: also slides the elements after the number in the same parent. They can't be `display: inline` |
+| `noSlide` | `false` | Only rolls the digits. Everything else goes to its new place right away. It skips some measuring, for pages that update many numbers at once |
+| `slideSiblings` | `false` | Also slides the elements after the number in the same parent. They can't be `display: inline` |
 
-In HTML, `value`, `locales`, `number-prefix`, `number-suffix`, `proportional` and `slide-siblings` work as attributes.
+In HTML, `value`, `locales`, `number-prefix`, `number-suffix`, `no-slide` and `slide-siblings` work as attributes.
 
 **Events:** `animationsstart` and `animationsfinish`.
 

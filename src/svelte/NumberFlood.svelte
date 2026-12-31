@@ -13,7 +13,7 @@
     transformTiming,
     animated = NumberFloodElement.defaultProps.animated,
     respectMotionPreference = NumberFloodElement.defaultProps.respectMotionPreference,
-    proportional = false,
+    noSlide = false,
     slideSiblings = false,
     element = $bindable(),
     ...rest
@@ -25,7 +25,7 @@
   // Set here and not on the tag, because a server would write objects as "[object Object]".
   $effect(() => {
     Object.assign(element, {
-      trend, digits, transformTiming, respectMotionPreference, proportional, slideSiblings, animated,
+      trend, digits, transformTiming, respectMotionPreference, noSlide, slideSiblings, animated,
     });
   });
 

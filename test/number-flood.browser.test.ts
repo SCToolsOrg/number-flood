@@ -13,6 +13,8 @@ function create(props: Partial<NumberFlood> = {}, parent: HTMLElement = document
 
 const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span")];
 const animations = (el: NumberFlood) => el.shadowRoot!.getAnimations();
+const rolls = (el: NumberFlood) =>
+  animations(el).filter((a) => ((a.effect as KeyframeEffect).target as Element).className === "strip");
 const strip = (cell: HTMLElement) => cell.querySelector<HTMLElement>(".strip")!;
 const text = (el: NumberFlood) =>
   cells(el)
@@ -58,7 +60,7 @@ test("shows the formatted number and rolls to the next one", async () => {
   expect(text(el)).toBe("~999.50!");
   expect(animations(el)).toHaveLength(0);
   el.update(1000.5);
-  expect(animations(el)).toHaveLength(4);
+  expect(rolls(el)).toHaveLength(4);
   animations(el).forEach((a) => a.finish());
   await vi.waitFor(() => expect(text(el)).toBe("~1,000.50!"));
   expect(animations(el)).toHaveLength(0);
@@ -85,7 +87,7 @@ test.each([
   el.update(1234);
   expect(text(el)).toBe(expected);
   el.update(1235);
-  expect(animations(el)).toHaveLength(1);
+  expect(rolls(el)).toHaveLength(1);
   expect(strip(cells(el).at(-1)!).textContent).toBe(
     [4, 5].map((n) => new Intl.NumberFormat(locales).format(n)).join("\n")
   );
@@ -112,7 +114,7 @@ test("keeps the digits in order on right-to-left pages", () => {
 test("leaves siblings alone unless slide-siblings is set", () => {
   const row = document.createElement("div");
   document.body.append(row);
-  const el = create({ proportional: true }, row);
+  const el = create({}, row);
   const sibling = document.createElement("span");
   sibling.textContent = "likes";
   sibling.style.display = "inline-block"; // Transforms don't apply to inline elements
@@ -150,7 +152,7 @@ test("respects reduced motion unless told not to", () => {
   expect(text(el)).toBe("2");
   el.respectMotionPreference = false;
   el.update(3);
-  expect(animations(el)).toHaveLength(1);
+  expect(rolls(el)).toHaveLength(1);
 });
 
 test("turning animated off ends what is running", () => {

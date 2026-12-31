@@ -19,7 +19,7 @@ test("renders, updates, binds the element and sends events", async () => {
   expect(text()).toBe("1,200%!");
   expect(app.change.element()).toBe(element());
   expect(element().className).toBe("big");
-  expect(element()).toMatchObject({ trend: 1, animated: true, proportional: true, slideSiblings: true, respectMotionPreference: false });
+  expect(element()).toMatchObject({ trend: 1, animated: true, noSlide: true, slideSiblings: true, respectMotionPreference: false });
   app.change.value();
   flushSync();
   await vi.waitFor(() => expect(onfinish).toHaveBeenCalledTimes(1));
@@ -28,5 +28,5 @@ test("renders, updates, binds the element and sends events", async () => {
   app.change.format(); // Changes inside the same object
   flushSync();
   expect(text()).toBe("13!");
-  expect(element()).toMatchObject({ trend: 0, animated: false, proportional: false, slideSiblings: false, respectMotionPreference: true, digits: { 0: { max: 5 } } });
+  expect(element()).toMatchObject({ trend: 0, animated: false, noSlide: false, slideSiblings: false, respectMotionPreference: true, digits: { 0: { max: 5 } } });
 });

@@ -29,7 +29,7 @@ test("renders, updates and sends events", async () => {
   const onAnimationsFinish = vi.fn();
   const ref = createRef<NumberFloodElement>();
   const props = {
-    ref, locales: "en-US", numberSuffix: "!", className: "big", id: "n", trend: 1, proportional: true,
+    ref, locales: "en-US", numberSuffix: "!", className: "big", id: "n", trend: 1, noSlide: true,
     transformTiming: { duration: 50 }, onAnimationsStart, onAnimationsFinish,
   };
   await render({ ...props, value: 12, format: { style: "percent" } });
@@ -37,7 +37,7 @@ test("renders, updates and sends events", async () => {
   expect(ref.current).toBe(element());
   expect(element().className).toBe("big");
   expect(element().id).toBe("n");
-  expect(element().proportional).toBe(true);
+  expect(element().noSlide).toBe(true);
   expect(element().trend).toBe(1);
   expect(onAnimationsStart).not.toHaveBeenCalled();
   await render({ ...props, value: 13, format: { style: "percent" } });
@@ -47,12 +47,12 @@ test("renders, updates and sends events", async () => {
 });
 
 test("removed props go back to their defaults", async () => {
-  await render({ value: 1, locales: "en-US", numberPrefix: "$", animated: false, respectMotionPreference: false, proportional: true, trend: -1 });
+  await render({ value: 1, locales: "en-US", numberPrefix: "$", animated: false, respectMotionPreference: false, noSlide: true, trend: -1 });
   await render({ value: 1, locales: "en-US" });
   expect(text()).toBe("1");
   expect(element().animated).toBe(true);
   expect(element().respectMotionPreference).toBe(true);
-  expect(element().proportional).toBe(false);
+  expect(element().noSlide).toBe(false);
   expect(element().trend).toBeUndefined();
 });
 

@@ -78,18 +78,18 @@ test("works from HTML attributes", async () => {
 test("keeps properties that were set before the element was defined", async () => {
   const el = document.createElement("late-flood") as NumberFlood;
   const trend = () => -1;
-  Object.assign(el, { value: 7, numberSuffix: "x", trend, animated: false, proportional: true });
+  Object.assign(el, { value: 7, numberSuffix: "x", trend, animated: false, noSlide: true });
   document.body.append(el);
   customElements.define("late-flood", class extends NumberFlood {});
   await tick();
   expect(text(el)).toBe("7x");
   expect(el.trend).toBe(trend);
   expect(el.animated).toBe(false);
-  expect(el.hasAttribute("proportional")).toBe(true);
+  expect(el.hasAttribute("no-slide")).toBe(true);
 });
 
 test("every property has a setter, which Svelte needs", () => {
-  for (const prop of ["value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming", "animated", "respectMotionPreference", "proportional", "slideSiblings"])
+  for (const prop of ["value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming", "animated", "respectMotionPreference", "noSlide", "slideSiblings"])
     expect(Object.getOwnPropertyDescriptor(NumberFlood.prototype, prop)?.set, prop).toBeTypeOf("function");
 });
 
@@ -128,7 +128,7 @@ test("trend 0 turns around from what is visible", () => {
 });
 
 test("sends one start and one finish event for overlapping updates", async () => {
-  const el = create({ transformTiming: { duration: 100 }, proportional: true });
+  const el = create({ transformTiming: { duration: 100 } });
   const log: string[] = [];
   for (const type of ["animationsstart", "animationsfinish"]) el.addEventListener(type, () => log.push(type));
   el.update(1);
@@ -216,4 +216,52 @@ test("the rolling digits line up with their column", () => {
   const middle = (r: DOMRect) => r.left + r.width / 2;
   const [cell] = cells(el);
   expect(middle(cell!.querySelector(".strip")!.getBoundingClientRect())).toBeCloseTo(middle(cell!.getBoundingClientRect()), 1);
+});
+
+// The parts that fade or slide right now, by their text
+const moving = (el: NumberFlood, property: "opacity" | "transform") =>
+  animations(el)
+    .map((a) => a.effect as KeyframeEffect)
+    .filter((e) => (e.target as Element).className !== "strip" && property in e.getKeyframes()[0]!)
+    .map((e) => (e.target as Element).querySelector(".size")?.textContent ?? e.target!.textContent);
+
+test("slides by default: new parts fade in and the rest makes room", () => {
+  const el = create({ format: { style: "currency", currency: "USD", maximumFractionDigits: 0 }, numberSuffix: " total" });
+  el.style.font = "40px Arial";
+  el.update(999);
+  const suffix = cells(el).at(-1)!;
+  const { left } = suffix.getBoundingClientRect();
+  el.update(1000);
+  for (const a of animations(el)) a.pause();
+  expect(moving(el, "opacity")).toEqual(["1", ","]); // Not the $, which was there already
+  expect(moving(el, "transform")).toContain(" total");
+  expect(cells(el).at(-1)).toBe(suffix);
+  expect(suffix.getBoundingClientRect().left).toBeCloseTo(left, 0);
+});
+
+test("an update in the middle of a fade doesn't end it", () => {
+  const el = create();
+  el.update(999);
+  el.update(1000);
+  const comma = cells(el)[1]!;
+  for (const a of animations(el)) {
+    a.pause();
+    a.currentTime = 500;
+  }
+  el.update(1001); // Keeps its shape
+  expect(Number(getComputedStyle(comma).opacity)).toBeCloseTo(0.5, 1);
+  el.update(10001); // Gets another digit
+  expect(cells(el)[2]).toBe(comma);
+  expect(Number(getComputedStyle(comma).opacity)).toBeCloseTo(0.5, 1);
+  el.animated = false;
+  expect(getComputedStyle(comma).opacity).toBe("1");
+});
+
+test("no-slide only rolls the digits", () => {
+  const el = create({ noSlide: true });
+  el.update(999);
+  el.update(1000);
+  expect(moving(el, "opacity")).toEqual([]);
+  expect(moving(el, "transform")).toEqual([]);
+  expect(animations(el)).toHaveLength(4);
 });
