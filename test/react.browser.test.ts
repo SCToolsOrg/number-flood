@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const element = () => container.querySelector<NumberFloodElement>("number-flood")!;
 const text = () =>
-  [...element().shadowRoot!.querySelectorAll(".n > span")]
+  [...element().shadowRoot!.querySelectorAll(".n > span:not(.gone)")]
     .map((cell) => (cell.querySelector(".strip") ?? cell).textContent)
     .join("");
 const strict = (props: NumberFloodProps) => h(StrictMode, null, h(NumberFlood, props));

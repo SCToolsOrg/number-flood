@@ -11,7 +11,7 @@ function create(props: Partial<NumberFlood> = {}) {
   return el;
 }
 
-const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span")];
+const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span:not(.gone)")];
 const animations = (el: NumberFlood) => el.shadowRoot!.getAnimations();
 const strips = (el: NumberFlood) =>
   [...el.shadowRoot!.querySelectorAll(".strip")].map((s) => s.textContent!.split("\n").join(""));
@@ -264,4 +264,87 @@ test("no-slide only rolls the digits", () => {
   expect(moving(el, "opacity")).toEqual([]);
   expect(moving(el, "transform")).toEqual([]);
   expect(animations(el)).toHaveLength(4);
+});
+
+const gone = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".gone")];
+const seek = (el: NumberFlood, time: number) =>
+  animations(el).forEach((a) => {
+    a.pause();
+    a.currentTime = time;
+  });
+
+test("parts that disappear fade out where they were, then leave", async () => {
+  const row = document.createElement("div");
+  document.body.append(row);
+  for (const align of ["left", "right"]) {
+    row.style.cssText = `font: 40px Arial; text-align: ${align}`;
+    const el = create({ numberSuffix: "km" });
+    row.replaceChildren(el);
+    el.update(1000);
+    const old = cells(el).slice(0, 2);
+    const places = old.map((c) => c.getBoundingClientRect());
+    el.update(999);
+    seek(el, 0);
+    expect(text(el).endsWith("km")).toBe(true);
+    expect(gone(el)).toEqual(old);
+    old.forEach((c, i) => {
+      const { left, top, height } = c.getBoundingClientRect();
+      expect(left).toBeCloseTo(places[i]!.left, 0);
+      expect(top).toBeCloseTo(places[i]!.top, 0);
+      expect(height).toBeCloseTo(places[i]!.height, 0);
+    });
+    expect(old[0]!.querySelector(".strip")!.textContent).toBe("0\n1"); // Rolls down to 0
+    seek(el, 500);
+    expect(Number(getComputedStyle(old[1]!).opacity)).toBeCloseTo(0.5, 1);
+    animations(el).forEach((a) => a.finish());
+    await vi.waitFor(() => expect(gone(el)).toEqual([]));
+    expect(animations(el)).toEqual([]);
+    expect(text(el)).toBe("999km");
+  }
+});
+
+test("a part that returns while it fades out comes back from there", async () => {
+  const el = create();
+  el.style.font = "40px Arial";
+  el.update(1000);
+  const [one, comma] = cells(el);
+  el.update(999);
+  seek(el, 750);
+  const { left } = comma!.getBoundingClientRect();
+  el.update(1000);
+  expect(cells(el).slice(0, 2)).toEqual([one, comma]);
+  expect(gone(el)).toEqual([]);
+  seek(el, 0);
+  expect(Number(getComputedStyle(comma!).opacity)).toBeCloseTo(0.25, 1);
+  expect(comma!.getBoundingClientRect().left).toBeCloseTo(left, 0);
+  animations(el).forEach((a) => a.finish());
+  await vi.waitFor(() => expect(text(el)).toBe("1,000"));
+  expect(getComputedStyle(comma!).opacity).toBe("1");
+  expect(comma!.getAttribute("style")).toBeFalsy();
+});
+
+test("nothing is left behind after fast growing and shrinking", async () => {
+  const finish = vi.fn();
+  const el = create({ transformTiming: { duration: 80 } });
+  el.addEventListener("animationsfinish", finish);
+  for (const value of [5, 1200, 7, 1000000, 999, 1000, 12.5, 3, 1234, 88]) {
+    el.update(value);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+  await vi.waitFor(() => expect(gone(el)).toEqual([]));
+  await vi.waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
+  expect(text(el)).toBe("88");
+  el.update(1000);
+  el.update(1);
+  expect(gone(el).length).toBeGreaterThan(0);
+  el.animated = false;
+  expect(gone(el)).toEqual([]);
+});
+
+test("parts leave right away with no-slide", () => {
+  const el = create({ noSlide: true });
+  el.update(1000);
+  el.update(999);
+  expect(gone(el)).toEqual([]);
+  expect(cells(el)).toHaveLength(3);
 });

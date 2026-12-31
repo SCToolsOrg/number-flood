@@ -1,6 +1,6 @@
 // A light animated number with NumberFlow's API (https://number-flow.barvian.me).
 // Each digit is one strip with only the numbers it rolls through, moved by a single transform animation.
-// When a number changes, everything in it slides to its new place, and new parts fade in. That takes some measuring,
+// When a number changes, everything in it slides to its new place, new parts fade in and old ones fade out. That takes some measuring,
 // so pages that update many numbers at once can turn it off with the "no-slide" attribute.
 // Add "slide-siblings" to also slide the elements that come after the number in the same parent.
 // Those can't be "display: inline", because CSS transforms don't move inline elements.
@@ -34,7 +34,7 @@ export { formatToText, type FormatOptions } from "./format.js";
 
 type Key = string | number; // Digits use their position, text uses a name
 type Part = { digit: number; pos: number; key: number } | { text: string; type: string; pos?: undefined; key: string };
-type Place = { el: Element; width: number; x: number };
+type Place = { el: Element; width: number; x: number; top: number }; // The top is relative to the number
 
 interface Cell {
   el: HTMLElement;
@@ -56,8 +56,9 @@ const CSS_TEXT = `
   :host { display: inline-block; direction: ltr; white-space: nowrap; line-height: 1;
     --k: round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px);
     --row: calc(1em + 2 * var(--k)); }
-  .n { display: flex; align-items: baseline; padding-block: var(--k); overflow-y: clip; }
+  .n { position: relative; display: flex; align-items: baseline; padding-block: var(--k); overflow-y: clip; }
   .n > span { display: block; position: relative; height: var(--row); line-height: var(--row); white-space: pre; }
+  .n > .gone { position: absolute; pointer-events: none; }
   /* The final digit sets the width. The strip rolls on top of it, centered, and never affects the layout. */
   .size { visibility: hidden; }
   /* As wide as its widest digit. Anything more would make a page scroll sideways when the number is at its edge. */
@@ -111,6 +112,7 @@ export default class NumberFlood extends Base {
   #shown?: Value;
   #cells = new Map<number, Cell>();
   #items = new Map<Key, Element>(); // Everything in the number, by key, so it can be found again after a rebuild
+  #gone = new Map<Key, { el: HTMLElement; cell?: Cell }>(); // Parts that the number no longer has, while they fade out
   #shape?: string;
   #box?: HTMLElement;
   #internals?: ElementInternals;
@@ -244,37 +246,59 @@ export default class NumberFlood extends Base {
     if (!animate) this.#finish();
     const shape = parts.map((part) => (part.pos === undefined ? part.text : "#" + part.pos)).join("|");
     const first = this.#shape === undefined;
+    if (newGlyphs) for (const key of [...this.#gone.keys()]) this.#drop(key);
     const before = !this.noSlide && animate && !first && this.#measure();
+    const back: HTMLElement[] = []; // Parts that return before they have faded out
+    const removed: Key[] = [];
     if (shape !== this.#shape || newGlyphs) {
       this.#shape = shape;
       const old = this.#cells;
       this.#cells = new Map();
       const oldItems = this.#items;
       this.#items = new Map();
-      box.replaceChildren(
-        ...parts.map((part) => {
-          let el: HTMLElement;
-          if (part.pos === undefined) {
-            // Text that stays keeps its element too, for a fade that is still running.
-            el = (oldItems.get(part.key) as HTMLElement | undefined) ?? make("");
-            if (el.textContent !== part.text) el.textContent = part.text;
-            el.setAttribute("part", `symbol ${part.type}`);
-          } else {
-            // Digits that stay keep their element, so a roll that is still running just goes on.
-            const kept = old.get(part.pos);
-            const cell = kept && !newGlyphs ? kept : this.#cell(kept?.digit ?? (first ? part.digit : 0), part.pos);
-            this.#cells.set(part.pos, cell);
-            el = cell.el;
-          }
-          this.#items.set(part.key, el);
-          return el;
-        })
-      );
+      const els = parts.map((part) => {
+        const gone = this.#gone.get(part.key);
+        let el: HTMLElement;
+        if (part.pos === undefined) {
+          // Text that stays keeps its element too, for a fade that is still running.
+          el = (oldItems.get(part.key) as HTMLElement | undefined) ?? gone?.el ?? make("");
+          if (el.textContent !== part.text) el.textContent = part.text;
+          el.setAttribute("part", `symbol ${part.type}`);
+        } else {
+          // Digits that stay keep their element, so a roll that is still running just goes on.
+          const kept = old.get(part.pos) ?? gone?.cell;
+          const cell = kept && !newGlyphs ? kept : this.#cell(kept?.digit ?? (first ? part.digit : 0), part.pos);
+          this.#cells.set(part.pos, cell);
+          el = cell.el;
+        }
+        if (gone) {
+          this.#gone.delete(part.key);
+          el.classList.remove("gone");
+          el.style.cssText = "";
+          back.push(el);
+        }
+        this.#items.set(part.key, el);
+        return el;
+      });
+      if (before)
+        for (const [key, el] of oldItems) {
+          if (this.#items.has(key)) continue;
+          el.classList.add("gone");
+          this.#gone.set(key, { el: el as HTMLElement, cell: typeof key === "number" ? old.get(key) : undefined });
+          removed.push(key);
+        }
+      box.replaceChildren(...els, ...[...this.#gone.values()].map(({ el }) => el));
     }
     for (const part of parts)
       if (part.pos !== undefined)
         this.#roll(this.#cells.get(part.pos)!, part.digit, part.pos, animate && !first, trend);
-    if (before) this.#slide(before);
+    if (before) {
+      // The opposite of new digits, which start at 0
+      for (const key of removed) if (typeof key === "number") this.#roll(this.#gone.get(key)!.cell!, 0, key, true, trend);
+      this.#slide(before);
+      for (const key of removed) this.#fadeOut(key);
+    }
+    for (const el of back) before ? this.#fadeIn(el, opacity(el)) : fades.get(el)?.cancel();
     this.#track(); // Last, because it runs the page's event listeners
   }
 
@@ -341,13 +365,15 @@ export default class NumberFlood extends Base {
   // With slide-siblings, what comes after the number in the same row counts too.
   #measure(): Map<Key | Element, Place> {
     const items = new Map<Key | Element, Element>(this.#items);
+    for (const [key, { el }] of this.#gone) items.set(key, el);
     if (this.slideSiblings)
       for (let el = this.nextElementSibling; el; el = el.nextElementSibling) items.set(el, el);
     const places = new Map<Key | Element, Place>();
+    const boxTop = this.#box!.getBoundingClientRect().top;
     for (const [key, el] of items) {
-      const { left, width } = el.getBoundingClientRect();
+      const { left, top, width } = el.getBoundingClientRect();
       // Digits are centered in their column. Text starts at its left edge.
-      places.set(key, { el, width, x: typeof key === "number" ? left + width / 2 : left });
+      places.set(key, { el, width, top: top - boxTop, x: typeof key === "number" ? left + width / 2 : left });
     }
     return places;
   }
@@ -355,14 +381,22 @@ export default class NumberFlood extends Base {
   // Starts everything at its old place and moves it to the new one, in time with the digits.
   #slide(before: Map<Key | Element, Place>): void {
     for (const { el } of before.values()) slides.get(el)?.cancel();
-    const after = this.#measure();
-    const timing = this.#timing();
     const scale = this.getBoundingClientRect().width / this.offsetWidth || 1; // The page may be scaled with a transform
+    // What is gone stays where it was on screen, also when the number itself moves.
+    const boxLeft = this.#box!.getBoundingClientRect().left;
+    for (const [key, { el }] of this.#gone) {
+      const { x, top, width } = before.get(key)!;
+      const left = typeof key === "number" ? x - width / 2 : x;
+      Object.assign(el.style, { left: `${(left - boxLeft) / scale}px`, top: `${top / scale}px`, width: `${width / scale}px` });
+    }
+    const after = this.#measure();
+    const timing: EffectTiming = { ...this.#timing(), fill: "backwards" }; // Waits at the old place during a delay
     const resizes: { by: number; start: number; end: number }[] = []; // Columns so far that change width. Each one pushes everything after it.
     for (const [key, { el, x, width }] of after) {
+      if (typeof key !== "object" && this.#gone.has(key)) continue;
       const old = before.get(key);
       if (!old) {
-        fades.set(el, el.animate({ opacity: [0, 1] }, timing));
+        this.#fadeIn(el, 0);
         continue;
       }
       // A column widens during the first step of its roll and narrows during the last one.
@@ -385,6 +419,31 @@ export default class NumberFlood extends Base {
       const frames = moves.map((move, i) => ({ offset: offsets[i], transform: `translateX(${move}px)` }));
       slides.set(el, el.animate(frames, timing));
     }
+  }
+
+  // Ends at the page's own opacity for the part, which isn't always 1.
+  #fadeIn(el: Element, from: number): void {
+    fades.get(el)?.cancel();
+    fades.set(el, el.animate([{ offset: 0, opacity: from }], { ...this.#timing(), fill: "backwards" }));
+  }
+
+  #fadeOut(key: Key): void {
+    const { el } = this.#gone.get(key)!;
+    const from = opacity(el);
+    fades.get(el)?.cancel();
+    const fade = el.animate({ opacity: [from, 0] }, { ...this.#timing(), fill: "both" });
+    fades.set(el, fade);
+    fade.onfinish = () => {
+      if (this.#gone.get(key)?.el === el && fades.get(el) === fade) this.#drop(key);
+    };
+  }
+
+  #drop(key: Key): void {
+    const { el, cell } = this.#gone.get(key)!;
+    this.#gone.delete(key);
+    el.remove();
+    fades.get(el)?.cancel();
+    if (cell) this.#settle(cell);
   }
 
   #timing(): EffectTiming {
@@ -433,7 +492,7 @@ export default class NumberFlood extends Base {
 
   // The running slides and fades, of the number's own parts and of its siblings.
   #slides(): Animation[] {
-    const els = [...this.#items.values()];
+    const els = [...this.#items.values(), ...[...this.#gone.values()].map(({ el }) => el)];
     if (this.slideSiblings)
       for (let el = this.nextElementSibling; el; el = el.nextElementSibling) els.push(el);
     return els.flatMap((el) => [slides.get(el) ?? [], fades.get(el) ?? []].flat()).filter((slide) => slide.playState !== "idle" && slide.playState !== "finished");
@@ -442,6 +501,7 @@ export default class NumberFlood extends Base {
   // Ends everything that is still moving.
   #finish(): void {
     for (const cell of this.#cells.values()) if (cell.roll) this.#settle(cell);
+    for (const key of [...this.#gone.keys()]) this.#drop(key);
     for (const slide of this.#slides()) slide.cancel();
   }
 
@@ -449,7 +509,8 @@ export default class NumberFlood extends Base {
   // An update in the middle of an animation makes it last longer, but doesn't start another one.
   #track(): void {
     const animations = this.#slides();
-    for (const { roll } of this.#cells.values()) if (roll) animations.push(roll.animation);
+    const cells = [...this.#cells.values(), ...[...this.#gone.values()].flatMap(({ cell }) => cell ?? [])];
+    for (const { roll } of cells) if (roll) animations.push(roll.animation);
     const wasMoving = this.#moving;
     if (!animations.length) {
       this.#moving = undefined;
@@ -496,6 +557,8 @@ function departure({ digit, roll }: Cell, direction: number): { path: number[]; 
   if (start > 0.999) return { path: [pair[1]!], start: 0 };
   return { path: pair, start };
 }
+
+const opacity = (el: Element) => Number(getComputedStyle(el).opacity);
 
 function prefersReducedMotion(): boolean {
   return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;

@@ -11,7 +11,7 @@ function create(props: Partial<NumberFlood> = {}, parent: HTMLElement = document
   return el;
 }
 
-const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span")];
+const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span:not(.gone)")];
 const animations = (el: NumberFlood) => el.shadowRoot!.getAnimations();
 const rolls = (el: NumberFlood) =>
   animations(el).filter((a) => ((a.effect as KeyframeEffect).target as Element).className === "strip");

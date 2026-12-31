@@ -8,7 +8,7 @@ afterEach(() => unmount(app));
 
 const element = () => document.querySelector("number-flood")! as any;
 const text = () =>
-  [...element().shadowRoot.querySelectorAll(".n > span")]
+  [...element().shadowRoot.querySelectorAll(".n > span:not(.gone)")]
     .map((cell: Element) => (cell.querySelector(".strip") ?? cell).textContent)
     .join("");
 
