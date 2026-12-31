@@ -1,0 +1,196 @@
+import { afterEach, expect, test, vi } from "vitest";
+import NumberFlood from "../src/index";
+
+const linear = { duration: 1000, easing: "linear" };
+const tick = () => Promise.resolve();
+
+function create(props: Partial<NumberFlood> = {}) {
+  const el = document.createElement("number-flood");
+  Object.assign(el, { locales: "en-US", transformTiming: linear }, props);
+  document.body.append(el);
+  return el;
+}
+
+const cells = (el: NumberFlood) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(".n > span")];
+const animations = (el: NumberFlood) => el.shadowRoot!.getAnimations();
+const strips = (el: NumberFlood) =>
+  [...el.shadowRoot!.querySelectorAll(".strip")].map((s) => s.textContent!.split("\n").join(""));
+const text = (el: NumberFlood) =>
+  cells(el)
+    .map((cell) => (cell.querySelector(".strip") ?? cell).textContent)
+    .join("");
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+test("value can be set, and shows together with what is set after it", async () => {
+  const el = create();
+  const split = vi.spyOn(Intl.NumberFormat.prototype, "formatToParts");
+  el.value = 5;
+  expect(el.value).toBe(5);
+  el.format = { style: "percent" };
+  el.numberSuffix = "!";
+  await tick();
+  expect(text(el)).toBe("500%!");
+  expect(split).toHaveBeenCalledTimes(1);
+  el.format = undefined;
+  await tick();
+  expect(text(el)).not.toContain("%");
+  expect(el.value).toBe(5);
+});
+
+test("update() shows right away and leaves nothing for later", async () => {
+  const el = create();
+  const split = vi.spyOn(Intl.NumberFormat.prototype, "formatToParts");
+  el.value = 1;
+  el.update(2);
+  expect(text(el)).toBe("2");
+  await tick();
+  expect(split).toHaveBeenCalledTimes(1);
+});
+
+test("setting value rolls from the number that was showing", async () => {
+  const el = create();
+  el.value = 3;
+  await tick();
+  el.value = 9;
+  el.value = 5;
+  await tick();
+  expect(strips(el)).toEqual(["345"]);
+});
+
+test("works from HTML attributes", async () => {
+  document.body.innerHTML = `<number-flood value="1234.5" locales="de-DE" number-prefix="~" number-suffix=" km"></number-flood>`;
+  const el = document.querySelector("number-flood")!;
+  await tick();
+  expect(text(el)).toBe("~1.234,5 km");
+  expect(el.value).toBe(1234.5);
+  el.setAttribute("value", "0");
+  await tick();
+  expect(el.value).toBe(0);
+  el.setAttribute("value", "");
+  await tick();
+  expect(el.value).toBe(0);
+});
+
+test("keeps properties that were set before the element was defined", async () => {
+  const el = document.createElement("late-flood") as NumberFlood;
+  const trend = () => -1;
+  Object.assign(el, { value: 7, numberSuffix: "x", trend, animated: false, proportional: true });
+  document.body.append(el);
+  customElements.define("late-flood", class extends NumberFlood {});
+  await tick();
+  expect(text(el)).toBe("7x");
+  expect(el.trend).toBe(trend);
+  expect(el.animated).toBe(false);
+  expect(el.hasAttribute("proportional")).toBe(true);
+});
+
+test("every property has a setter, which Svelte needs", () => {
+  for (const prop of ["value", "locales", "format", "numberPrefix", "numberSuffix", "trend", "digits", "transformTiming", "animated", "respectMotionPreference", "proportional", "slideSiblings"])
+    expect(Object.getOwnPropertyDescriptor(NumberFlood.prototype, prop)?.set, prop).toBeTypeOf("function");
+});
+
+// Strips that roll down start at the bottom, so they read the same way around.
+test.each([
+  ["follows the value by default", undefined, ["1", "3456789", "890123"]],
+  ["rolls up", 1, ["1", "90123", "345678"]],
+  ["rolls down", -1, ["1", "3456789", "890123"]],
+  ["lets each digit choose at 0", 0, ["1", "3456789", "345678"]],
+])("trend %s", (_, trend, expected) => {
+  const el = create({ trend });
+  el.update(193);
+  el.update(138);
+  expect(strips(el)).toEqual(expected);
+});
+
+test("trend can be a function of the old and new value", () => {
+  const trend = vi.fn(() => 1);
+  const el = create({ trend });
+  el.update(5);
+  el.update(4);
+  expect(trend).toHaveBeenLastCalledWith(5, 4);
+  expect(strips(el)).toEqual(["5678901234"]);
+});
+
+test("trend 0 turns around from what is visible", () => {
+  const el = create({ trend: 0 });
+  el.update(1);
+  el.update(6);
+  for (const a of animations(el)) {
+    a.pause();
+    a.currentTime = 450; // 3.25
+  }
+  el.update(3);
+  expect(strips(el)).toEqual(["34"]);  // Back down from between 3 and 4
+});
+
+test("sends one start and one finish event for overlapping updates", async () => {
+  const el = create({ transformTiming: { duration: 100 }, proportional: true });
+  const log: string[] = [];
+  for (const type of ["animationsstart", "animationsfinish"]) el.addEventListener(type, () => log.push(type));
+  el.update(1);
+  expect(log).toEqual([]);
+  el.update(2);
+  el.update(15);
+  expect(log).toEqual(["animationsstart"]);
+  await vi.waitFor(() => expect(log).toEqual(["animationsstart", "animationsfinish"]));
+  el.update(15); // Nothing moves
+  expect(log).toHaveLength(2);
+  el.update(16);
+  el.animated = false;
+  expect(log.slice(2)).toEqual(["animationsstart", "animationsfinish"]);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(log).toHaveLength(4);
+});
+
+test("an event listener can start the next update", async () => {
+  const el = create({ transformTiming: { duration: 50 } });
+  el.update(1);
+  el.addEventListener("animationsfinish", () => el.update(3), { once: true });
+  el.update(2);
+  await vi.waitFor(() => expect(text(el)).toBe("3"));
+});
+
+test("parts can be styled, and smaller ones stay on the baseline", () => {
+  const style = document.createElement("style");
+  style.textContent = `number-flood { font: 40px Arial }
+    number-flood::part(digit) { color: rgb(1, 0, 0) } number-flood::part(fraction-digit) { color: rgb(2, 0, 0) }
+    number-flood::part(suffix) { font-size: 20px }`;
+  document.body.append(style);
+  const el = create({ numberSuffix: "km", format: { style: "currency", currency: "USD" } });
+  el.update(-1234.5);
+  expect(cells(el).map((c) => c.getAttribute("part"))).toEqual([
+    "symbol sign", "symbol currency", "digit integer-digit", "symbol group",
+    ...Array(3).fill("digit integer-digit"), "symbol decimal", ...Array(2).fill("digit fraction-digit"), "symbol suffix",
+  ]);
+  const color = (part: string) => getComputedStyle(cells(el).find((c) => c.part.contains(part))!.querySelector(".strip")!).color;
+  expect(color("integer-digit")).toBe("rgb(1, 0, 0)");
+  expect(color("fraction-digit")).toBe("rgb(2, 0, 0)");
+  // The middle of a smaller suffix is lower than the middle of a digit when they share a baseline
+  const middle = (c: HTMLElement) => c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2;
+  expect(middle(cells(el).at(-1)!)).toBeGreaterThan(middle(cells(el)[2]!) + 3);
+});
+
+test("doesn't take clicks from what is beside it", () => {
+  const button = document.createElement("button");
+  button.textContent = "+";
+  document.body.append(button);
+  const el = create();
+  el.style.fontSize = "40px";
+  el.update(1);
+  el.update(2);
+  const { right, top, height } = button.getBoundingClientRect();
+  expect(document.elementFromPoint(right - 3, top + height / 2)).toBe(button);
+});
+
+test("still shows numbers where nothing can be animated, such as jsdom", () => {
+  const el = create();
+  vi.stubGlobal("matchMedia", undefined);
+  el.update(1);
+  el.update(2);
+  vi.unstubAllGlobals();
+  expect(text(el).endsWith("2")).toBe(true);
+});
