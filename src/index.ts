@@ -98,7 +98,7 @@ interface Metrics {
   fraction?: Glyph[];
   symbols: Map<string, Glyph>;
   tabular: boolean; // Whether all integer digits are equally wide
-  rtl: boolean;
+  spaced: boolean; // Whether RTL or part margins prevent calculating positions from glyph widths alone
   width: number; // Of all parts together
   height: number;
   align?: number; // Which part of a change in width goes to the left: 0, 0.5 or 1. Unknown until the width has changed.
@@ -147,7 +147,9 @@ const fontStyles = (s: CSSStyleDeclaration) => [
   s.fontVariantNumeric, s.fontFeatureSettings, s.fontVariationSettings,
 ];
 const hostStyles = (s: CSSStyleDeclaration) => [...fontStyles(s), s.direction];
-const partStyles = (s: CSSStyleDeclaration, isFading: boolean) => [isFading || s.opacity, ...fontStyles(s)];
+const partStyles = (s: CSSStyleDeclaration, isFading: boolean) => [
+  isFading || s.opacity, ...fontStyles(s), s.marginLeft, s.marginRight, s.paddingLeft, s.paddingRight,
+];
 const layoutStyles = (s: CSSStyleDeclaration) => [s.display, s.position, s.float, s.minWidth, s.maxWidth];
 const ancestorStyles = (s: CSSStyleDeclaration) => [
   s.display, s.textAlign, s.direction, s.justifyContent, s.justifyItems, s.alignItems, s.flexDirection, s.paddingLeft, s.paddingRight,
@@ -420,7 +422,7 @@ export default class NumberFlood extends Base {
     let known = false;
     let shift = 0;
     const metrics = this.#metrics;
-    if (slide && metrics && !metrics.rtl && !this.slideSiblings) {
+    if (slide && metrics && !metrics.spaced && !this.slideSiblings) {
       if (content.shape === this.#shape && metrics.tabular && !content.hasFraction && !this.#gone.size && !this.#sliding) {
         slide = false; // Only the digits change, and those are all equally wide
       } else {
@@ -582,7 +584,7 @@ export default class NumberFlood extends Base {
       });
     const oldWidth = this.#metrics?.width;
     const metrics: Metrics = (this.#metrics ??= {
-      epoch, parent: this.parentElement, integer: read(probes.integer)!, symbols: new Map(), tabular: false, rtl: false, width: 0,
+      epoch, parent: this.parentElement, integer: read(probes.integer)!, symbols: new Map(), tabular: false, spaced: false, width: 0,
       height: 0, room: Infinity, styles: [], ancestors: [],
     });
     if (probes.integer) {
@@ -592,9 +594,11 @@ export default class NumberFlood extends Base {
     metrics.fraction ??= read(probes.fraction);
     metrics.height = host.height / scale;
     metrics.width = 0;
+    let spaced = false;
     for (const part of update.parts) {
       const item = this.#items.get(part.key)!;
-      const { width, top } = (item.box = after.get(part.key)!);
+      const { x, width, top } = (item.box = after.get(part.key)!);
+      if (Math.abs(x - (part.pos === undefined ? metrics.width : metrics.width + width / 2)) > 0.25) spaced = true;
       metrics.width += width;
       if (part.pos === undefined) {
         const key = symbolKey(part);
@@ -615,6 +619,7 @@ export default class NumberFlood extends Base {
       const kind = el.getAttribute("part");
       if (kinds.has(kind) || (key as number) > 0) continue;
       const styles = snapshot(el, partStyles);
+      if (styles.style.marginLeft !== "0px" || styles.style.marginRight !== "0px") spaced = true;
       if (fades.has(el)) styles.values[0] = String(opacity);
       kinds.set(kind, styles);
     }
@@ -625,7 +630,7 @@ export default class NumberFlood extends Base {
 
     // How the number is aligned only shows when its width changes, and only when nothing but its parts decides that width.
     const { direction, minWidth, maxWidth } = metrics.layout.style;
-    metrics.rtl = direction === "rtl";
+    metrics.spaced = spaced || direction === "rtl";
     const by = grew / scale;
     if (
       !["0px", "auto"].includes(minWidth) || maxWidth !== "none" ||

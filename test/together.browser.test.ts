@@ -567,6 +567,24 @@ test("a dynamic ::part(group) font-size change is detected even when a suffix is
   await expectNoJump(el, () => el.update(123456), 1.5);
 });
 
+test("parts with CSS margins do not jump on repeated or dynamic updates", async () => {
+  css(".margined number-flood::part(digit) { margin-inline: 4px }");
+  const parent = row();
+  parent.className = "margined";
+  const el = create(parent, 1.23, { format: { minimumFractionDigits: 2 } });
+  el.update(2.34);
+  settle(el);
+  await expectNoJump(el, () => el.update(3.45));
+
+  // Adding margins dynamically after caching also stays smooth
+  const parent2 = row();
+  const el2 = create(parent2, 1.23, { format: { minimumFractionDigits: 2 } });
+  el2.update(2.34);
+  settle(el2);
+  parent2.className = "margined";
+  await expectNoJump(el2, () => el2.update(3.45));
+});
+
 test("skips valueless microtask renders", async () => {
   const el = document.createElement("number-flood");
   document.body.append(el);
