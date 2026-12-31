@@ -19,14 +19,17 @@ test("renders, updates, binds the element and sends events", async () => {
   expect(text()).toBe("1,200%!");
   expect(app.change.element()).toBe(element());
   expect(element().className).toBe("big");
-  expect(element()).toMatchObject({ trend: 1, animated: true, noSlide: true, slideSiblings: true, respectMotionPreference: false });
+  expect(element()).toMatchObject({ trend: 1, animated: true, noSlide: true, slideSiblings: true, respectMotionPreference: false, spinTiming: { duration: 40 }, opacityTiming: { duration: 30 } });
   app.change.value();
   flushSync();
   await vi.waitFor(() => expect(onfinish).toHaveBeenCalledTimes(1));
   expect(text()).toBe("1,300%!");
-  app.change.other();
-  app.change.format(); // Changes inside the same object
+  // Mutating format in-place alone (without changing other props) must still trigger a reactive update
+  app.change.format();
   flushSync();
-  expect(text()).toBe("13!");
+  await vi.waitFor(() => expect(text()).toBe("13!"));
+  app.change.other();
+  flushSync();
+  await null;
   expect(element()).toMatchObject({ trend: 0, animated: false, noSlide: false, slideSiblings: false, respectMotionPreference: true, digits: { 0: { max: 5 } } });
 });

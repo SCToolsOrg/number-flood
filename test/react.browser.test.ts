@@ -1,4 +1,4 @@
-import { act, createElement as h, createRef, StrictMode, useState } from "react";
+import { act, createElement as h, createRef, StrictMode, useLayoutEffect, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -92,6 +92,42 @@ test("hydrates server HTML without errors, with every prop and event", async () 
 
 test("passes on every property of the element", async () => {
   const digits = { 0: { max: 5 } };
-  await render({ value: 1, digits, slideSiblings: true, animated: false, respectMotionPreference: false });
-  expect(element()).toMatchObject({ digits, slideSiblings: true, animated: false, respectMotionPreference: false });
+  const spinTiming = { duration: 400 };
+  const opacityTiming = { duration: 200, easing: "ease-out" };
+  await render({ value: 1, digits, spinTiming, opacityTiming, slideSiblings: true, animated: false, respectMotionPreference: false });
+  expect(element()).toMatchObject({ digits, spinTiming, opacityTiming, slideSiblings: true, animated: false, respectMotionPreference: false });
+});
+
+test("shows the first number right away, and measures all changes of a render together", async () => {
+  const sizes: number[] = [];
+  let set!: (value: number) => void;
+  const App = () => {
+    const [value, change] = useState(1);
+    set = change;
+    useLayoutEffect(() => void sizes.push(container.querySelectorAll(".n, number-flood")[0]!.getBoundingClientRect().width), []);
+    return h("div", null, [1, 2, 3].map((key) => h("div", { key }, h(NumberFlood, { value, locales: "en-US" }))));
+  };
+  await act(async () => (root = createRoot(container)).render(h(App)));
+  expect(sizes[0]).toBeGreaterThan(0);
+  const log: string[] = [];
+  const measure = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    log.push("read");
+    return measure.call(this);
+  });
+  const dataDesc = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data")!;
+  vi.spyOn(CharacterData.prototype, "data", "set").mockImplementation(function (this: CharacterData, v: string) {
+    log.push("write");
+    dataDesc.set!.call(this, v);
+  });
+  await act(async () => set(2));
+  expect(log.filter((entry, i) => entry !== log[i - 1])).toEqual(["read", "write", "read"]);
+  expect(element().shadowRoot!.querySelector(".size")!.textContent).toBe("2");
+});
+
+test("re-renders when inherited format options change", async () => {
+  await render({ value: 1234, locales: "en-US", animated: false, format: Object.create({ useGrouping: false }) });
+  expect(text()).toBe("1234");
+  await render({ value: 1234, locales: "en-US", animated: false, format: Object.create({ useGrouping: true }) });
+  expect(text()).toBe("1,234");
 });
