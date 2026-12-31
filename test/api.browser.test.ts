@@ -194,3 +194,26 @@ test("still shows numbers where nothing can be animated, such as jsdom", () => {
   vi.unstubAllGlobals();
   expect(text(el).endsWith("2")).toBe(true);
 });
+
+test("doesn't make the page scroll sideways at its edge", () => {
+  const row = document.createElement("div");
+  row.style.cssText = "width: 200px; overflow-x: auto; text-align: right; font: 40px monospace";
+  document.body.append(row);
+  const el = create();
+  row.append(el);
+  el.update(1);
+  expect(row.scrollWidth).toBe(200);
+  el.update(9);
+  expect(animations(el)).toHaveLength(1);
+  expect(row.scrollWidth).toBe(200);
+});
+
+test("the rolling digits line up with their column", () => {
+  const el = create();
+  el.style.font = "40px serif";
+  el.update(1);
+  el.update(9);
+  const middle = (r: DOMRect) => r.left + r.width / 2;
+  const [cell] = cells(el);
+  expect(middle(cell!.querySelector(".strip")!.getBoundingClientRect())).toBeCloseTo(middle(cell!.getBoundingClientRect()), 1);
+});

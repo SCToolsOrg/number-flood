@@ -60,8 +60,8 @@ const CSS_TEXT = `
   .n > span { display: block; position: relative; height: var(--row); line-height: var(--row); white-space: pre; }
   /* The final digit sets the width. The strip rolls on top of it, centered, and never affects the layout. */
   .size { visibility: hidden; }
-  /* It is wider than its column, so without pointer-events it would take the clicks of a button beside the number. */
-  .strip { position: absolute; top: 0; inset-inline: -1em; text-align: center; pointer-events: none; }`;
+  /* As wide as its widest digit. Anything more would make a page scroll sideways when the number is at its edge. */
+  .strip { position: absolute; top: 0; left: 50%; width: max-content; translate: -50% 0; text-align: center; pointer-events: none; }`;
 
 const make = (className: string, text = "") =>
   Object.assign(document.createElement("span"), { className, textContent: text });
