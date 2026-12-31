@@ -11,10 +11,13 @@
   "bugs": "https://github.com/SCToolsOrg/number-flood/issues",
   "type": "module",
   "sideEffects": [
-    "./dist/index.js"
+    "./dist/index.js",
+    "./dist/number-flood.global.js"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "unpkg": "./dist/number-flood.global.js",
+  "jsdelivr": "./dist/number-flood.global.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -34,12 +37,12 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node -e \"for (const f of ['NumberFlood.svelte','NumberFlood.svelte.d.ts']) fs.copyFileSync('src/svelte/'+f,'dist/svelte/'+f)\"",
+    "build": "tsc -p tsconfig.build.json && node -e \"for (const f of ['NumberFlood.svelte','NumberFlood.svelte.d.ts']) fs.copyFileSync('src/svelte/'+f,'dist/svelte/'+f)\" && vite build --config vite.global.config.ts --logLevel warn",
     "typecheck": "npm run build && tsc --noEmit",
     "test": "npm run build && vitest run",
     "prepack": "npm run build",
     "demo": "npm run build && vite demo",
-    "demo:build": "npm run build && vite build demo --base ./ --outDir ../_site --emptyOutDir"
+    "demo:build": "npm run build && vite build demo --base ./ --outDir ../_site --emptyOutDir && node -e \"fs.copyFileSync('dist/number-flood.global.js','_site/number-flood.global.js')\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

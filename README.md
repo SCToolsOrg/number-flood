@@ -22,6 +22,21 @@ A light animated number for the web, with [NumberFlow](https://number-flow.barvi
 
 Properties that are set together show together. `el.update(5678)` shows a value right away.
 
+### OBS and plain script tags
+
+Browsers and OBS don't load modules from local files, so there is a single file for a normal script tag. Download [`number-flood.global.js`](https://sctoolsorg.github.io/number-flood/number-flood.global.js), put it beside your HTML file, and add that HTML file as a browser source. It needs OBS 31 or newer.
+
+```html
+<number-flood id="subs" value="1234" locales="en-US" proportional></number-flood>
+
+<script src="number-flood.global.js"></script>
+<script>
+  document.getElementById("subs").value = 1240;
+</script>
+```
+
+The class is available as `window.NumberFlood`. If the numbers don't roll because animations are turned off in Windows, set `respectMotionPreference` to `false` on the element.
+
 ### React 18 and 19
 
 ```jsx
