@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>number-flood demo</title>
+    <style>
+      :root { color-scheme: light dark; --line: light-dark(#d5dbe1, #333c46); --soft: light-dark(#5a6673, #98a5b3); --accent: light-dark(#0b63ce, #6db3ff); }
+      * { box-sizing: border-box; }
+      body { margin: 0 auto; padding: 2rem 1rem 4rem; max-width: 44rem; font: 1rem/1.5 system-ui, sans-serif; background: light-dark(#fff, #12171d); color: light-dark(#17202a, #e8edf2); }
+      h1 { margin: 0; font-size: 1.75rem; }
+      h2 { margin: 0; font-size: 1.05rem; }
+      p { margin: 0.25rem 0 0; color: var(--soft); }
+      a { color: var(--accent); }
+      section { padding: 1.5rem 0; border-top: 1px solid var(--line); }
+      header { padding-bottom: 1.5rem; }
+      .stage { margin: 0.75rem 0; font-size: clamp(2rem, 10vw, 3.25rem); font-weight: 700; }
+      .stage number-flood { font-variant-numeric: tabular-nums; }
+      .stage.wide number-flood { font-family: Georgia, serif; font-variant-numeric: proportional-nums lining-nums; }
+      .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3em; }
+      .row span { font-size: 0.45em; font-weight: 500; }
+      #parts::part(currency) { color: var(--accent); }
+      #parts::part(fraction-digit), #parts::part(decimal) { color: var(--soft); }
+      #parts::part(suffix) { font-size: 0.4em; }
+      button { padding: 0.45rem 0.9rem; border: 1px solid var(--line); border-radius: 0.4rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+      button:hover, button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+      button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      #about { overflow-wrap: anywhere; }
+      #motion { color: light-dark(#a33b00, #ffb27a); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>number-flood</h1>
+      <p>
+        Press the buttons and look for numbers that jump, overlap, blink or get cut off.
+        <a href="https://github.com/SCToolsOrg/number-flood/issues">Report a problem</a>, ideally with a screen recording.
+      </p>
+      <p id="motion" hidden>Your system asks for reduced motion, so the numbers here don't roll. Turn that off to test.</p>
+    </header>
+    <main>
+      <section>
+        <h2>1. Basic rolling</h2>
+        <p>Up rolls up, down rolls down. The comma appears at 1,000.</p>
+        <div class="stage"><number-flood id="basic" value="998" locales="en-US"></number-flood></div>
+        <button data-for="basic" data-add="1">+1</button>
+        <button data-for="basic" data-add="-1">−1</button>
+        <button data-for="basic" data-add="random">Random</button>
+      </section>
+      <section>
+        <h2>2. Fast updates</h2>
+        <p>Digits should stay smooth and never jump, and end on the number in the button's text.</p>
+        <div class="stage"><number-flood id="fast" value="0" locales="en-US"></number-flood></div>
+        <button id="run" aria-pressed="false">Start</button>
+      </section>
+      <section>
+        <h2>3. Digits with different widths</h2>
+        <p>Everything slides into place, with the words after each number.</p>
+        <div class="stage wide">
+          <div class="row">
+            <number-flood id="viewers" value="1111" locales="en-US" proportional slide-siblings></number-flood><span>viewers</span>
+            <number-flood id="likes" value="97" locales="en-US" proportional slide-siblings></number-flood><span>likes</span>
+          </div>
+        </div>
+        <button id="widths">Change both</button>
+      </section>
+      <section>
+        <h2>4. Persian digits</h2>
+        <p>Should show ۱٬۲۳۴ at first, in that order.</p>
+        <div class="stage" dir="rtl"><number-flood id="persian" value="1234" locales="fa-IR"></number-flood></div>
+        <button data-for="persian" data-add="random">Random</button>
+      </section>
+      <section>
+        <h2>5. Styled parts</h2>
+        <p>A blue dollar sign, gray decimals, and a small suffix that sits on the same line as the digits.</p>
+        <div class="stage"><number-flood id="parts" value="1234.5" locales="en-US" number-suffix=" per month"></number-flood></div>
+        <button data-for="parts" data-add="0.99">+0.99</button>
+        <button data-for="parts" data-add="random">Random</button>
+      </section>
+      <section>
+        <h2>Your browser</h2>
+        <p>Add this to your report:</p>
+        <p id="about"></p>
+      </section>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

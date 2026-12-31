@@ -37,7 +37,9 @@
     "build": "tsc -p tsconfig.build.json && node -e \"for (const f of ['NumberFlood.svelte','NumberFlood.svelte.d.ts']) fs.copyFileSync('src/svelte/'+f,'dist/svelte/'+f)\"",
     "typecheck": "npm run build && tsc --noEmit",
     "test": "npm run build && vitest run",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "demo": "npm run build && vite demo",
+    "demo:build": "npm run build && vite build demo --base ./ --outDir ../_site --emptyOutDir"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
