@@ -3,6 +3,12 @@
   "version": "0.0.0",
   "description": "A light animated number custom element with NumberFlow's API, with React and Svelte components.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SCToolsOrg/number-flood.git"
+  },
+  "homepage": "https://sctoolsorg.github.io/number-flood/",
+  "bugs": "https://github.com/SCToolsOrg/number-flood/issues",
   "type": "module",
   "sideEffects": [
     "./dist/index.js"
