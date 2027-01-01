@@ -66,7 +66,9 @@ Both components render the number on the server. Set `locales` there, because th
 | `numberPrefix`, `numberSuffix` | | Text around the number |
 | `trend` | The direction of the change | `1` rolls up, `-1` rolls down, `0` lets each digit choose. Or a function: `(oldValue, value) => number` |
 | `digits` | | The highest digit per position, such as `{ 1: { max: 5 } }` for the tens of a clock |
-| `transformTiming` | 900 ms, spring | [Timing options](https://developer.mozilla.org/en-US/docs/Web/API/KeyframeEffect/KeyframeEffect#options) of the animation |
+| `transformTiming` | 900 ms, spring | [Timing options](https://developer.mozilla.org/en-US/docs/Web/API/KeyframeEffect/KeyframeEffect#options) for layout slide animations (and the fallback for `spinTiming` and `opacityTiming`) |
+| `spinTiming` | `transformTiming` | [Timing options](https://developer.mozilla.org/en-US/docs/Web/API/KeyframeEffect/KeyframeEffect#options) for digit roll animations |
+| `opacityTiming` | `transformTiming` | [Timing options](https://developer.mozilla.org/en-US/docs/Web/API/KeyframeEffect/KeyframeEffect#options) for fading parts in and out |
 | `animated` | `true` | |
 | `respectMotionPreference` | `true` | Doesn't animate when the system asks for reduced motion |
 | `noSlide` | `false` | Only rolls the digits. Everything else goes to its new place right away. It skips some measuring, for pages that update many numbers at once |
@@ -80,7 +82,7 @@ In HTML, `value`, `locales`, `number-prefix`, `number-suffix`, `no-slide` and `s
 
 ## Coming from NumberFlow
 
-Rename the tag to `<number-flood>`. These parts of NumberFlow aren't supported: `spinTiming`, `opacityTiming`, plugins and groups.
+Rename the tag to `<number-flood>`. These parts of NumberFlow aren't supported: plugins and groups.
 
 ## Development
 

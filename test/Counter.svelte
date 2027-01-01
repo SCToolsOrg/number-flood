@@ -13,4 +13,4 @@
   };
 </script>
 
-<NumberFlood bind:element {value} {format} {...other} locales="en-US" numberSuffix="!" class="big" transformTiming={{ duration: 50 }} onanimationsfinish={onfinish} />
+<NumberFlood bind:element {value} {format} {...other} locales="en-US" numberSuffix="!" class="big" transformTiming={{ duration: 50 }} spinTiming={{ duration: 40 }} opacityTiming={{ duration: 30 }} onanimationsfinish={onfinish} />

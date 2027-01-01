@@ -11,6 +11,8 @@
     trend,
     digits,
     transformTiming,
+    spinTiming,
+    opacityTiming,
     animated = NumberFloodElement.defaultProps.animated,
     respectMotionPreference = NumberFloodElement.defaultProps.respectMotionPreference,
     noSlide = false,
@@ -25,13 +27,19 @@
   // Set here and not on the tag, because a server would write objects as "[object Object]".
   $effect(() => {
     Object.assign(element, {
-      trend, digits, transformTiming, respectMotionPreference, noSlide, slideSiblings, animated,
+      trend, digits, transformTiming, spinTiming, opacityTiming, respectMotionPreference, noSlide, slideSiblings, animated,
     });
   });
 
   $effect(() => {
+    // Track nested format/locale mutations synchronously inside the effect, since value updates run in a microtask.
+    if (format) JSON.stringify(format);
+    if (Array.isArray(locales)) locales.join();
     Object.assign(element, { locales, format, numberPrefix, numberSuffix });
-    element.update(value);
+    // The first number shows right away. Changes wait for a microtask, which is still before the browser draws,
+    // so that all numbers that change together share their measuring.
+    if (element.shadowRoot) element.value = value;
+    else element.update(value);
   });
 </script>
 

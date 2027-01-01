@@ -40,6 +40,7 @@
     "build": "tsc -p tsconfig.build.json && node -e \"for (const f of ['NumberFlood.svelte','NumberFlood.svelte.d.ts']) fs.copyFileSync('src/svelte/'+f,'dist/svelte/'+f)\" && vite build --config vite.global.config.ts --logLevel warn",
     "typecheck": "npm run build && tsc --noEmit",
     "test": "npm run build && vitest run",
+    "bench": "npm run build && node bench/run.mjs",
     "prepack": "npm run build",
     "demo": "npm run build && vite demo",
     "demo:build": "npm run build && vite build demo --base ./ --outDir ../_site --emptyOutDir && node -e \"fs.copyFileSync('dist/number-flood.global.js','_site/number-flood.global.js')\""
