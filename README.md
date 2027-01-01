@@ -2,7 +2,13 @@
 
 A light animated number for the web, with [NumberFlow](https://number-flow.barvian.me)'s API. It's a custom element, with components for React and Svelte.
 
-> **Not on npm yet.** It's still being tested in more browsers. Try the [demo](https://sctoolsorg.github.io/number-flood/) and [report what looks wrong](https://github.com/SCToolsOrg/number-flood/issues).
+[Demo](https://sctoolsorg.github.io/number-flood/)
+
+```sh
+npm install number-flood
+```
+
+It's still `0.x`, so a new minor version can change the API.
 
 ## Usage
 

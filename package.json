@@ -1,7 +1,19 @@
 {
   "name": "number-flood",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A light animated number custom element with NumberFlow's API, with React and Svelte components.",
+  "keywords": [
+    "number",
+    "animation",
+    "counter",
+    "odometer",
+    "number-flow",
+    "custom-element",
+    "web-component",
+    "react",
+    "svelte",
+    "obs"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
